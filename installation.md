@@ -6,40 +6,22 @@ nav_order: 1
 
 ## Installation
 
-### Python installation (3.10 or higher)
+### uv installation
 
-- macOS (requires [Homebrew](https://brew.sh)):
-
-  ```shell
-  brew install python
-  ```
-
-- Windows:
-
-  - [Winget](https://github.com/microsoft/winget-cli):
-
-    ```shell
-    winget install --exact --id=Python.Python.3.11
-    ```
-
-  - [Chocolatey](https://chocolatey.org)
-
-    ```shell
-    choco install python
-    ```
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). uv automatically downloads a suitable Python version (3.12 or higher) if none is installed.
 
 ### Installation and update (latest release build)
 
 - Installation (provides <code>cpo</code> command):
 
   ```shell
-  pip3 install cloud-pak-operations-cli
+  uv tool install cloud-pak-operations-cli
   ```
 
 - Update:
 
   ```shell
-  pip3 install --upgrade cloud-pak-operations-cli
+  uv tool upgrade cloud-pak-operations-cli
   ```
 
 ### Installation and update (latest development code)
@@ -47,7 +29,7 @@ nav_order: 1
 - Installation (provides <code>cpo</code> command):
 
   ```shell
-  pip3 install git+https://git@github.com/IBM/cloud-pak-operations-cli.git
+  uv tool install git+https://git@github.com/IBM/cloud-pak-operations-cli.git
   ```
 
 - Update:
