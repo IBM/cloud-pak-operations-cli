@@ -109,6 +109,8 @@ jobs:
     name: Create GitHub release
     needs: [docker, pypi]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: softprops/action-gh-release@v3
         # https://github.com/softprops/action-gh-release
