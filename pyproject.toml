@@ -52,10 +52,16 @@ repository = "https://github.com/IBM/cloud-pak-operations-cli"
 
 [dependency-groups]
 dev = [
+    "basedpyright<1.31.0",
 	"dulwich",
     "pytest",
     "ruff",
 ]
+
+[tool.pyright]
+typeCheckingMode = "basic"
+venv = ".venv"
+venvPath = "."
 
 [tool.pytest.ini_options]
 filterwarnings = [
