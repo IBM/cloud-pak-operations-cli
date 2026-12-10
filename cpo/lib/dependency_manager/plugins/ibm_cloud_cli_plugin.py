@@ -49,7 +49,7 @@ class IBMCloudCLIPlugIn(DependencyManagerBinaryPlugIn):
             )
 
         file_name = f"IBM_Cloud_CLI_{version}_{file_name_suffix}"
-        url = f"https://download.clis.cloud.ibm.com/ibm-cloud-cli/{version}/binaries/{file_name}"
+        url = f"https://download.clis.cloud.ibm.com/ibm-cloud-cli-dn/{version}/binaries/{file_name}"
         archive_path = cpo.utils.download.download_file(urllib.parse.urlsplit(url))
 
         self._extract_archive(archive_path, version, operating_system)
