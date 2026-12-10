@@ -14,7 +14,7 @@
 
 import logging
 
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 import semver
 import urllib3.exceptions
@@ -34,7 +34,6 @@ from cpo.lib.openshift.types.operator_group import OperatorGroup
 from cpo.lib.openshift.types.role import Role
 from cpo.lib.openshift.types.role_binding import RoleBinding
 from cpo.lib.openshift.types.role_rule import RoleRule
-from cpo.lib.openshift.types.service_account import ServiceAccount
 from cpo.lib.openshift.types.subscription import Subscription
 from cpo.utils.error import CloudPakOperationsCLIException
 from cpo.utils.network import ScopedInsecureRequestWarningDisabler
@@ -924,7 +923,7 @@ class OpenShiftAPIManager:
     def _create_catalog_source(self, project: str, catalog_source: CatalogSource):
         custom_objects_api = client.CustomObjectsApi()
         custom_objects_api.create_namespaced_custom_object(
-            "operators.coreos.com", "v1alpha1", project, "catalogsources", catalog_source
+            "operators.coreos.com", "v1alpha1", project, "catalogsources", cast(dict[str, Any], catalog_source)
         )
 
     def _create_cluster_role(self, metadata: ObjectMeta, rules: list[RoleRule]):
@@ -936,7 +935,9 @@ class OpenShiftAPIManager:
         }
 
         custom_objects_api = client.CustomObjectsApi()
-        custom_objects_api.create_cluster_custom_object("rbac.authorization.k8s.io", "v1", "clusterroles", cluster_role)
+        custom_objects_api.create_cluster_custom_object(
+            "rbac.authorization.k8s.io", "v1", "clusterroles", cast(dict[str, Any], cluster_role)
+        )
 
     def _create_cluster_role_binding(self, metadata: ObjectMeta, subjects: list[ObjectMeta], role_ref_name: str):
         cluster_role_binding: RoleBinding = {
@@ -962,7 +963,7 @@ class OpenShiftAPIManager:
 
         custom_objects_api = client.CustomObjectsApi()
         custom_objects_api.create_cluster_custom_object(
-            "rbac.authorization.k8s.io", "v1", "clusterrolebindings", cluster_role_binding
+            "rbac.authorization.k8s.io", "v1", "clusterrolebindings", cast(dict[str, Any], cluster_role_binding)
         )
 
     def _create_deployment(self, project: str, deployment: Any):
@@ -988,7 +989,7 @@ class OpenShiftAPIManager:
             custom_resource.version,
             project,
             plural,
-            custom_resource.create_custom_resource_dict(),
+            cast(dict[str, Any], custom_resource.create_custom_resource_dict()),
         )
 
     def _create_operator_group(self, project: str, name: str):
@@ -1012,19 +1013,17 @@ class OpenShiftAPIManager:
             "v1alpha2",
             project,
             "operatorgroups",
-            operator_group,
+            cast(dict[str, Any], operator_group),
         )
 
     def _create_project(self, name: str):
         core_v1_api = client.CoreV1Api()
         core_v1_api.create_namespace(
-            {
-                "apiVersion": "v1",
-                "kind": "Namespace",
-                "metadata": {
-                    "name": name,
-                },
-            }
+            client.V1Namespace(
+                api_version="v1",
+                kind="Namespace",
+                metadata=client.V1ObjectMeta(name=name),
+            )
         )
 
     def _create_role(self, project: str, name: str, rules: list[RoleRule]):
@@ -1039,7 +1038,9 @@ class OpenShiftAPIManager:
         }
 
         custom_objects_api = client.CustomObjectsApi()
-        custom_objects_api.create_namespaced_custom_object("rbac.authorization.k8s.io", "v1", project, "roles", role)
+        custom_objects_api.create_namespaced_custom_object(
+            "rbac.authorization.k8s.io", "v1", project, "roles", cast(dict[str, Any], role)
+        )
 
     def _create_role_binding(self, project: str, name: str, subjects: list[ObjectMeta], role_ref_name: str):
         role_binding: RoleBinding = {
@@ -1068,18 +1069,15 @@ class OpenShiftAPIManager:
 
         custom_objects_api = client.CustomObjectsApi()
         custom_objects_api.create_namespaced_custom_object(
-            "rbac.authorization.k8s.io", "v1", project, "rolebindings", role_binding
+            "rbac.authorization.k8s.io", "v1", project, "rolebindings", cast(dict[str, Any], role_binding)
         )
 
     def _create_service_account(self, project: str, name: str):
-        service_account: ServiceAccount = {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {
-                "name": "nfs-client-provisioner",
-                "namespace": project,
-            },
-        }
+        service_account = client.V1ServiceAccount(
+            api_version="v1",
+            kind="ServiceAccount",
+            metadata=client.V1ObjectMeta(name=name, namespace=project),
+        )
 
         core_v1_api = client.CoreV1Api()
         core_v1_api.create_namespaced_service_account(project, service_account)
@@ -1102,7 +1100,7 @@ class OpenShiftAPIManager:
     def _create_subscription(self, project: str, subscription: Subscription):
         custom_objects_api = client.CustomObjectsApi()
         custom_objects_api.create_namespaced_custom_object(
-            "operators.coreos.com", "v1alpha1", project, "subscriptions", subscription
+            "operators.coreos.com", "v1alpha1", project, "subscriptions", cast(dict[str, Any], subscription)
         )
 
     def _custom_object_exists(self, name: str, kind_metadata: KindMetadata) -> bool:
