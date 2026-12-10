@@ -1,4 +1,4 @@
-#  Copyright 2024 IBM Corporation
+#  Copyright 2024, 2026 IBM Corporation
 #
 #  Licensed under the Apache License, Version 2.0 (the "License");
 #  you may not use this file except in compliance with the License.
@@ -12,13 +12,10 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-import os
 import pathlib
-import tempfile
-import unittest
-import unittest.mock
 
 import click.testing
+import pytest
 
 import cpo.commands.adm.credentials.store
 import cpo.config
@@ -27,65 +24,60 @@ import cpo.lib.click.utils
 from cpo.cpo import cli
 
 
-class TestStoreCommand(unittest.TestCase):
-    def test_store(self):
-        """Tests that cpo adm credentials store creates credentials.json"""
+def test_store(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+    """Tests that cpo adm credentials store creates credentials.json"""
 
-        credentials_file_path = pathlib.Path(tempfile.gettempdir()) / "credentials.json"
+    credentials_file_path = tmp_path / "credentials.json"
 
-        if credentials_file_path.exists():
-            os.remove(credentials_file_path)
+    monkeypatch.setattr(
+        cpo.config.configuration_manager,
+        "get_credentials_file_path",
+        lambda: credentials_file_path,
+    )
 
-        cpo.config.configuration_manager.get_credentials_file_path = unittest.mock.MagicMock(
-            return_value=credentials_file_path
-        )
+    # check that key-value pairs were added to credentials.json
+    runner = click.testing.CliRunner()
+    runner.invoke(
+        cli,  # type: ignore
+        [
+            "adm",
+            "credentials",
+            "store",
+            "--credentials-key",
+            "credentials_key",
+            "--credentials-value",
+            "credentials_value",
+        ],
+    )
 
-        # check that key-value pairs were added to credentials.json
-        runner = click.testing.CliRunner()
-        runner.invoke(
-            cli,  # type: ignore
-            [
-                "adm",
-                "credentials",
-                "store",
-                "--credentials-key",
-                "credentials_key",
-                "--credentials-value",
-                "credentials_value",
-            ],
-        )
+    default_map = _load_credentials_file(credentials_file_path)
 
-        default_map = self._load_credentials_file(credentials_file_path)
+    assert "credentials_key" in default_map
+    assert default_map["credentials_key"] == "credentials_value"
 
-        self.assertIn("credentials_key", default_map)
-        self.assertEqual(default_map["credentials_key"], "credentials_value")
+    # check that key-value pairs were removed from credentials.json
+    runner = click.testing.CliRunner()
+    runner.invoke(
+        cli,  # type: ignore
+        [
+            "adm",
+            "credentials",
+            "rm",
+            "--credentials-key",
+            "credentials_key",
+        ],
+    )
 
-        # check that key-value pairs were removed from credentials.json
-        runner = click.testing.CliRunner()
-        runner.invoke(
-            cli,  # type: ignore
-            [
-                "adm",
-                "credentials",
-                "rm",
-                "--credentials-key",
-                "credentials_key",
-            ],
-        )
+    default_map = _load_credentials_file(credentials_file_path)
 
-        default_map = self._load_credentials_file(credentials_file_path)
-
-        self.assertNotIn("credentials_key", default_map)
-
-    def _load_credentials_file(self, credentials_file_path: pathlib.Path):
-        json = cpo.lib.click.utils.create_default_map_from_json_file(credentials_file_path)
-
-        self.assertIn("default_map", json)
-
-        default_map = json["default_map"]
-
-        return default_map
+    assert "credentials_key" not in default_map
 
 
-if __name__ == "__main__":
-    unittest.main()
+def _load_credentials_file(credentials_file_path: pathlib.Path):
+    json = cpo.lib.click.utils.create_default_map_from_json_file(credentials_file_path)
+
+    assert "default_map" in json
+
+    default_map = json["default_map"]
+
+    return default_map

@@ -1,4 +1,4 @@
-#  Copyright 2024 IBM Corporation
+#  Copyright 2024, 2026 IBM Corporation
 #
 #  Licensed under the Apache License, Version 2.0 (the "License");
 #  you may not use this file except in compliance with the License.
@@ -12,13 +12,10 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-import os
 import pathlib
-import tempfile
-import unittest
-import unittest.mock
 
 import click.testing
+import pytest
 
 import cpo.commands.adm.credentials.store
 import cpo.config
@@ -27,56 +24,50 @@ import cpo.lib.click.utils
 from cpo.cpo import cli
 
 
-class TestConfigCommands(unittest.TestCase):
-    def test_set_unset(self):
-        """Tests 'cpo adm config set-bool' and 'cpo adm config unset'"""
+def test_set_unset(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+    """Tests 'cpo adm config set-bool' and 'cpo adm config unset'"""
 
-        settings_file_path = pathlib.Path(tempfile.gettempdir()) / "settings.json"
+    settings_file_path = tmp_path / "settings.json"
 
-        if settings_file_path.exists():
-            os.remove(settings_file_path)
+    monkeypatch.setattr(
+        cpo.config.configuration_manager,
+        "get_settings_file_path",
+        lambda: settings_file_path,
+    )
 
-        cpo.config.configuration_manager.get_settings_file_path = unittest.mock.MagicMock(
-            return_value=settings_file_path
-        )
+    # check that key-value pairs were added to settings.json
+    runner = click.testing.CliRunner()
+    runner.invoke(
+        cli,  # type: ignore
+        [
+            "adm",
+            "config",
+            "set-bool",
+            "--key",
+            "key",
+            "--value",
+            "true",
+        ],
+    )
 
-        # check that key-value pairs were added to settings.json
-        runner = click.testing.CliRunner()
-        runner.invoke(
-            cli,  # type: ignore
-            [
-                "adm",
-                "config",
-                "set-bool",
-                "--key",
-                "key",
-                "--value",
-                "true",
-            ],
-        )
+    value = cpo.config.configuration_manager.get_config_value("key", bool)
 
-        value = cpo.config.configuration_manager.get_config_value("key", bool)
+    assert value is True
 
-        self.assertEqual(value, True)
+    # check that key-value pairs were removed from settings.json
+    runner = click.testing.CliRunner()
+    runner.invoke(
+        cli,  # type: ignore
+        [
+            "adm",
+            "config",
+            "unset",
+            "--key",
+            "key",
+        ],
+    )
 
-        # check that key-value pairs were removed from settings.json
-        runner = click.testing.CliRunner()
-        runner.invoke(
-            cli,  # type: ignore
-            [
-                "adm",
-                "config",
-                "unset",
-                "--key",
-                "key",
-            ],
-        )
+    value = cpo.config.configuration_manager.get_config_value("key", bool, False)
 
-        value = cpo.config.configuration_manager.get_config_value("key", bool, False)
-
-        self.assertEqual(value, False)
-        self.assertFalse(settings_file_path.exists())
-
-
-if __name__ == "__main__":
-    unittest.main()
+    assert value is False
+    assert not settings_file_path.exists()

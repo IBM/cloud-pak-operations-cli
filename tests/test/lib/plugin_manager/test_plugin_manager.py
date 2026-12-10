@@ -1,4 +1,4 @@
-#  Copyright 2021, 2025 IBM Corporation
+#  Copyright 2021, 2026 IBM Corporation
 #
 #  Licensed under the Apache License, Version 2.0 (the "License");
 #  you may not use this file except in compliance with the License.
@@ -13,13 +13,12 @@
 #  limitations under the License.
 
 import pathlib
-import unittest
-import unittest.mock
 
 from types import ModuleType
 from unittest.mock import Mock, patch
 
 import click
+import pytest
 
 import cpo
 import tests.test.lib.plugin_manager.builtin_commands
@@ -55,202 +54,209 @@ def create_entry_point_mock_objects(entry_points: list[tuple[str, ModuleType]]) 
     return selectable_groups_mock_object
 
 
-class TestPluginManager(unittest.TestCase):
-    @patch(
-        "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
-        pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
+def _assert_multi_command(command: click.Command | None):
+    assert command is not None
+    assert isinstance(command, click.Group)
+
+
+@patch(
+    "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
+    pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
+)
+@patch(
+    "cpo.lib.plugin_manager.plugin_manager.entry_points",
+    return_value=create_entry_point_mock_objects(
+        [
+            ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_1),
+            ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_2),
+            ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_3),
+            ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_4),
+        ]
+    ),
+)
+def test_single_plugin(test_mock1):
+    """Tests that commands provided by plugin-1 are correctly integrated
+
+    - Command 'command-1' [package_1] is added to the top-level command
+      group
+    - Command group 'group-1' [package_2] is added to the top-level command
+      group
+    - Command 'bi-group-1-command-1' [package_3] is added to the
+      command group 'bi-group-1'
+    - Command 'bi-group-2-command-1' [package_4] is added to the
+      command group 'bi-group-2' [within the command group 'bi-group-1']
+    """
+
+    plugin_manager.reload()
+
+    multi_command_1 = LazyLoadingMultiCommand(
+        cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
     )
-    @patch(
-        "cpo.lib.plugin_manager.plugin_manager.entry_points",
-        return_value=create_entry_point_mock_objects(
-            [
-                ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_1),
-                ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_2),
-                ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_3),
-                ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_4),
-            ]
-        ),
+
+    multi_command_1_commands = multi_command_1.list_commands(Mock())
+
+    assert len(multi_command_1_commands) == 5
+    assert multi_command_1_commands[0] == "bi-group-1"
+    assert multi_command_1_commands[1] == "group-1"
+    assert multi_command_1_commands[2] == "bi-command-1"
+    assert multi_command_1_commands[3] == "command-1"
+    assert multi_command_1_commands[4] == "command-in-init-file"
+
+    multi_command_2 = multi_command_1.get_command(Mock(), "bi-group-1")
+
+    _assert_multi_command(multi_command_2)
+    assert isinstance(multi_command_2, click.Group)
+
+    multi_command_2_commands = multi_command_2.list_commands(Mock())
+
+    assert len(multi_command_2_commands) == 3
+    assert multi_command_2_commands[0] == "bi-group-2"
+    assert multi_command_2_commands[1] == "bi-group-1-bi-command-1"
+    assert multi_command_2_commands[2] == "bi-group-1-command-1"
+
+    multi_command_3 = multi_command_2.get_command(Mock(), "bi-group-2")
+
+    _assert_multi_command(multi_command_3)
+    assert isinstance(multi_command_3, click.Group)
+
+    multi_command_3_commands = multi_command_3.list_commands(Mock())
+
+    assert len(multi_command_3_commands) == 2
+    assert multi_command_3_commands[0] == "bi-group-2-bi-command-1"
+    assert multi_command_3_commands[1] == "bi-group-2-command-1"
+
+
+@patch(
+    "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
+    pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
+)
+@patch(
+    "cpo.lib.plugin_manager.plugin_manager.entry_points",
+    return_value=create_entry_point_mock_objects(
+        [
+            ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_1),
+        ]
+    ),
+)
+def test_single_plugin_duplicate_command_error(test_mock1):
+    """Tests that loading a plug-in providing a command that would override
+    a built-in command fails
+    """
+
+    plugin_manager.reload()
+
+    multi_command_1 = LazyLoadingMultiCommand(
+        cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
     )
-    def test_single_plugin(self, test_mock1):
-        """Tests that commands provided by plugin-1 are correctly integrated
 
-        - Command 'command-1' [package_1] is added to the top-level command
-          group
-        - Command group 'group-1' [package_2] is added to the top-level command
-          group
-        - Command 'bi-group-1-command-1' [package_3] is added to the
-          command group 'bi-group-1'
-        - Command 'bi-group-2-command-1' [package_4] is added to the
-          command group 'bi-group-2' [within the command group 'bi-group-1']
-        """
-
-        plugin_manager.reload()
-
-        multi_command_1 = LazyLoadingMultiCommand(
-            cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
-        )
-
-        multi_command_1_commands = multi_command_1.list_commands(Mock())
-
-        self.assertEqual(len(multi_command_1_commands), 5)
-        self.assertEqual(multi_command_1_commands[0], "bi-group-1")
-        self.assertEqual(multi_command_1_commands[1], "group-1")
-        self.assertEqual(multi_command_1_commands[2], "bi-command-1")
-        self.assertEqual(multi_command_1_commands[3], "command-1")
-        self.assertEqual(multi_command_1_commands[4], "command-in-init-file")
-
-        multi_command_2 = multi_command_1.get_command(Mock(), "bi-group-1")
-
-        self._assert_multi_command(multi_command_2)
-        assert isinstance(multi_command_2, click.Group)
-
-        multi_command_2_commands = multi_command_2.list_commands(Mock())
-
-        self.assertEqual(len(multi_command_2_commands), 3)
-        self.assertEqual(multi_command_2_commands[0], "bi-group-2")
-        self.assertEqual(multi_command_2_commands[1], "bi-group-1-bi-command-1")
-        self.assertEqual(multi_command_2_commands[2], "bi-group-1-command-1")
-
-        multi_command_3 = multi_command_2.get_command(Mock(), "bi-group-2")
-
-        self._assert_multi_command(multi_command_3)
-        assert isinstance(multi_command_3, click.Group)
-
-        multi_command_3_commands = multi_command_3.list_commands(Mock())
-
-        self.assertEqual(len(multi_command_3_commands), 2)
-        self.assertEqual(multi_command_3_commands[0], "bi-group-2-bi-command-1")
-        self.assertEqual(multi_command_3_commands[1], "bi-group-2-command-1")
-
-    @patch(
-        "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
-        pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
-    )
-    @patch(
-        "cpo.lib.plugin_manager.plugin_manager.entry_points",
-        return_value=create_entry_point_mock_objects(
-            [
-                ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_1),
-            ]
-        ),
-    )
-    def test_single_plugin_duplicate_command_error(self, test_mock1):
-        """Tests that loading a plug-in providing a command that would override
-        a built-in command fails
-        """
-
-        plugin_manager.reload()
-
-        multi_command_1 = LazyLoadingMultiCommand(
-            cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
-        )
-
-        with self.assertRaisesRegex(
-            CloudPakOperationsCLIException,
+    with pytest.raises(
+        CloudPakOperationsCLIException,
+        match=(
             f"Command 'bi-command-1' \\(distribution package: 'plugin-2', command hierarchy path: ''\\) cannot be "
             f"registered as a command with the same name was already provided by distribution package "
-            f"'{cpo.distribution_package_name}'",
-        ):
-            multi_command_1.list_commands(Mock())
-
-    @patch(
-        "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
-        pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
-    )
-    @patch(
-        "cpo.lib.plugin_manager.plugin_manager.entry_points",
-        return_value=create_entry_point_mock_objects(
-            [
-                ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_2),
-            ]
+            f"'{cpo.distribution_package_name}'"
         ),
+    ):
+        multi_command_1.list_commands(Mock())
+
+
+@patch(
+    "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
+    pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
+)
+@patch(
+    "cpo.lib.plugin_manager.plugin_manager.entry_points",
+    return_value=create_entry_point_mock_objects(
+        [
+            ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_2),
+        ]
+    ),
+)
+def test_single_plugin_duplicate_command_group_error(test_mock1):
+    """Tests that loading a plug-in providing a command group whose name
+    equals the name of a built-in command group adds the commands within the
+    command group provided by the plug-in to the built-in command group
+    """
+
+    plugin_manager.reload()
+
+    multi_command_1 = LazyLoadingMultiCommand(
+        cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
     )
-    def test_single_plugin_duplicate_command_group_error(self, test_mock1):
-        """Tests that loading a plug-in providing a command group whose name
-        equals the name of a built-in command group adds the commands within the
-        command group provided by the plug-in to the built-in command group
-        """
 
-        plugin_manager.reload()
+    multi_command_2 = multi_command_1.get_command(Mock(), "bi-group-1")
 
-        multi_command_1 = LazyLoadingMultiCommand(
-            cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
-        )
+    assert multi_command_2 is not None
+    assert isinstance(multi_command_2, LazyLoadingMultiCommand)
 
-        multi_command_2 = multi_command_1.get_command(Mock(), "bi-group-1")
+    multi_command_2_commands = multi_command_2.list_commands(Mock())
 
-        assert multi_command_2 is not None
-        assert isinstance(multi_command_2, LazyLoadingMultiCommand)
+    assert len(multi_command_2_commands) == 3
+    assert multi_command_2_commands[0] == "bi-group-2"
+    assert multi_command_2_commands[1] == "bi-group-1-bi-command-1"
+    assert multi_command_2_commands[2] == "command-1"
 
-        multi_command_2_commands = multi_command_2.list_commands(Mock())
 
-        self.assertEqual(len(multi_command_2_commands), 3)
-        self.assertEqual(multi_command_2_commands[0], "bi-group-2")
-        self.assertEqual(multi_command_2_commands[1], "bi-group-1-bi-command-1")
-        self.assertEqual(multi_command_2_commands[2], "command-1")
+@patch(
+    "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
+    pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
+)
+@patch(
+    "cpo.lib.plugin_manager.plugin_manager.entry_points",
+    return_value=create_entry_point_mock_objects(
+        [
+            ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_1),
+            ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_3),
+        ]
+    ),
+)
+def test_multiple_plugins_duplicate_command_error(test_mock1):
+    """Tests that loading multiple plug-ins providing the same command
+    fails
+    """
 
-    @patch(
-        "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
-        pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
+    plugin_manager.reload()
+
+    multi_command_1 = LazyLoadingMultiCommand(
+        cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
     )
-    @patch(
-        "cpo.lib.plugin_manager.plugin_manager.entry_points",
-        return_value=create_entry_point_mock_objects(
-            [
-                ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_1),
-                ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_3),
-            ]
-        ),
-    )
-    def test_multiple_plugins_duplicate_command_error(self, test_mock1):
-        """Tests that loading multiple plug-ins providing the same command
-        fails
-        """
 
-        plugin_manager.reload()
-
-        multi_command_1 = LazyLoadingMultiCommand(
-            cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
-        )
-
-        with self.assertRaisesRegex(
-            CloudPakOperationsCLIException,
+    with pytest.raises(
+        CloudPakOperationsCLIException,
+        match=(
             "Command 'command-1' \\(distribution package: 'plugin-2', command hierarchy path: ''\\) cannot be "
-            "registered as a command with the same name was already provided by distribution package 'plugin-1'",
-        ):
-            multi_command_1.list_commands(Mock())
-
-    @patch(
-        "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
-        pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
-    )
-    @patch(
-        "cpo.lib.plugin_manager.plugin_manager.entry_points",
-        return_value=create_entry_point_mock_objects(
-            [
-                ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_2),
-                ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_4),
-            ]
+            "registered as a command with the same name was already provided by distribution package 'plugin-1'"
         ),
+    ):
+        multi_command_1.list_commands(Mock())
+
+
+@patch(
+    "cpo.lib.click.lazy_loading_multi_command.commands_package_path",
+    pathlib.Path(tests.test.lib.plugin_manager.builtin_commands.__file__).parent,
+)
+@patch(
+    "cpo.lib.plugin_manager.plugin_manager.entry_points",
+    return_value=create_entry_point_mock_objects(
+        [
+            ("plugin-1", tests.test.lib.plugin_manager.plugin_1.package_2),
+            ("plugin-2", tests.test.lib.plugin_manager.plugin_2.package_4),
+        ]
+    ),
+)
+def test_multiple_plugins_duplicate_command_group_error(test_mock1):
+    """Tests that loading multiple plug-ins providing the same command group
+    succeeds"""
+
+    plugin_manager.reload()
+
+    multi_command_1 = LazyLoadingMultiCommand(
+        cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
     )
-    def test_multiple_plugins_duplicate_command_group_error(self, test_mock1):
-        """Tests that loading multiple plug-ins providing the same command group
-        succeeds"""
 
-        plugin_manager.reload()
+    multi_command_1_commands = multi_command_1.list_commands(Mock())
 
-        multi_command_1 = LazyLoadingMultiCommand(
-            cpo.distribution_package_name, tests.test.lib.plugin_manager.builtin_commands
-        )
-
-        multi_command_1_commands = multi_command_1.list_commands(Mock())
-
-        self.assertEqual(len(multi_command_1_commands), 3)
-        self.assertEqual(multi_command_1_commands[0], "bi-group-1")
-        self.assertEqual(multi_command_1_commands[1], "group-1")
-        self.assertEqual(multi_command_1_commands[2], "bi-command-1")
-
-    def _assert_multi_command(self, command: click.Command | None):
-        self.assertIsNotNone(command)
-        assert command is not None
-        self.assertIsInstance(command, click.Group)
+    assert len(multi_command_1_commands) == 3
+    assert multi_command_1_commands[0] == "bi-group-1"
+    assert multi_command_1_commands[1] == "group-1"
+    assert multi_command_1_commands[2] == "bi-command-1"

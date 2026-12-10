@@ -15,10 +15,8 @@
 import filecmp
 import pathlib
 import shutil
-import unittest
 
 from datetime import datetime
-from tempfile import TemporaryDirectory
 
 import click.testing
 import dulwich.repo
@@ -28,45 +26,50 @@ from dulwich import porcelain
 from scripts.scripts import cli
 
 
-class TestScripts(unittest.TestCase):
-    def test_update_copyright_headers(self):
-        """Tests that update-copyright-headers updates copyright headers as
-        expected"""
+def test_update_copyright_headers(tmp_path: pathlib.Path):
+    """Tests that update-copyright-headers updates copyright headers as
+    expected"""
 
-        with TemporaryDirectory() as tempdir:
-            # create Git repository in temporary directory and commit test files
-            repo = dulwich.repo.Repo.init(tempdir)
+    # create Git repository in temporary directory and commit test files
+    repo = dulwich.repo.Repo.init(str(tmp_path))
 
-            for element in sorted((pathlib.Path(__file__).parent / "dependencies").iterdir()):
-                if element.name.endswith(".py_input"):
-                    shutil.copy(element, tempdir + "/" + element.stem + ".py")
+    for element in sorted((pathlib.Path(__file__).parent / "dependencies").iterdir()):
+        if element.name.endswith(".py_input"):
+            shutil.copy(element, tmp_path / f"{element.stem}.py")
 
-                    porcelain.add(repo, [element.stem + ".py"])
-                elif element.name.endswith(".py_expected"):
-                    with open(element) as input_file, open(pathlib.Path(tempdir) / element.name, "w") as output_file:
-                        for line in input_file:
-                            output_file.write(line.replace("{current_year}", str(datetime.today().year)))
+            porcelain.add(repo, [f"{element.stem}.py"])
+        elif element.name.endswith(".py_expected"):
+            with open(element) as input_file, open(tmp_path / element.name, "w") as output_file:
+                for line in input_file:
+                    output_file.write(line.replace("{current_year}", str(datetime.today().year)))
 
-            porcelain.commit(repo, message=b" ")
+    porcelain.commit(
+        repo,
+        message=b" ",
+        author=b"Test User <test@example.com>",
+        committer=b"Test User <test@example.com>",
+        env={},
+    )
 
-            # run "update-copyright-headers" command
-            runner = click.testing.CliRunner()
-            runner.invoke(
-                cli,
-                [
-                    "update-copyright-headers",
-                    tempdir,
-                ],
-            )
+    # run "update-copyright-headers" command
+    runner = click.testing.CliRunner()
+    result = runner.invoke(
+        cli,
+        [
+            "update-copyright-headers",
+            str(tmp_path),
+        ],
+    )
 
-            # compare contents of modified files with contents of expected files
-            for element in sorted((pathlib.Path(__file__).parent / "dependencies").iterdir()):
-                if element.name.endswith(".py_input"):
-                    file_1 = pathlib.Path(tempdir) / (element.stem + ".py_expected")
-                    file_2 = pathlib.Path(tempdir) / (element.stem + ".py")
+    if result.exception is not None:
+        raise result.exception
 
-                    self.assertTrue(filecmp.cmp(file_1, file_2, shallow=False), f"{file_1} and {file_2} are not equal")
+    assert result.exit_code == 0
 
+    # compare contents of modified files with contents of expected files
+    for element in sorted((pathlib.Path(__file__).parent / "dependencies").iterdir()):
+        if element.name.endswith(".py_input"):
+            file_1 = tmp_path / f"{element.stem}.py_expected"
+            file_2 = tmp_path / f"{element.stem}.py"
 
-if __name__ == "__main__":
-    unittest.main()
+            assert filecmp.cmp(file_1, file_2, shallow=False), f"{file_1} and {file_2} are not equal"

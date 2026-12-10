@@ -1,4 +1,4 @@
-#  Copyright 2021, 2023 IBM Corporation
+#  Copyright 2021, 2026 IBM Corporation
 #
 #  Licensed under the Apache License, Version 2.0 (the "License");
 #  you may not use this file except in compliance with the License.
@@ -14,7 +14,6 @@
 
 import importlib.metadata
 import re as regex
-import unittest
 
 import click.testing
 
@@ -22,21 +21,16 @@ from cpo import distribution_package_name
 from cpo.cpo import cli
 
 
-class TestVersionCommand(unittest.TestCase):
-    def test_command(self):
-        """Tests that cpo --version returns a semantic version number"""
+def test_version_command():
+    """Tests that cpo --version returns a semantic version number"""
 
-        runner = click.testing.CliRunner()
-        result = runner.invoke(cli, ["--version"])  # type: ignore
+    runner = click.testing.CliRunner()
+    result = runner.invoke(cli, ["--version"])  # type: ignore
 
-        self.assertEqual(result.exit_code, 0)
+    assert result.exit_code == 0
 
-        search_result = regex.match(
-            f"{importlib.metadata.metadata(distribution_package_name)['Summary']} \\d+\\.\\d+\\.\\d+", result.output
-        )
+    search_result = regex.match(
+        f"{importlib.metadata.metadata(distribution_package_name)['Summary']} \\d+\\.\\d+\\.\\d+", result.output
+    )
 
-        self.assertNotEqual(search_result, None)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    assert search_result is not None

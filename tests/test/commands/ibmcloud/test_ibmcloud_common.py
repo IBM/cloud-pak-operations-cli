@@ -13,45 +13,32 @@
 #  limitations under the License.
 
 import pathlib
-import unittest
 
-from unittest.mock import patch
+import pytest
 
 from cpo.lib.ibmcloud.ibm_cloud_api_manager import IBMCloudAPIManager
 from cpo.utils.process import ProcessResult
 
 
-class TestIBMCloudCommon(unittest.TestCase):
-    @patch.object(
+@pytest.mark.parametrize(
+    ("status_file", "expected_ready"),
+    [
+        ("ibmcloud_oc_cluster_status_1.json", False),
+        ("ibmcloud_oc_cluster_status_2.json", True),
+    ],
+)
+def test_is_cluster_ready(monkeypatch: pytest.MonkeyPatch, status_file: str, expected_ready: bool):
+    status_file_path = pathlib.Path(__file__).parent / "dependencies" / status_file
+    monkeypatch.setattr(
         IBMCloudAPIManager,
         "execute_ibmcloud_command",
         lambda self, args, capture_output=False, check=True, print_captured_output=False: ProcessResult(
             command=[],
             stderr=[],
-            stdout=[(pathlib.Path(__file__).parent / "dependencies/ibmcloud_oc_cluster_status_1.json").read_text()],
+            stdout=[status_file_path.read_text()],
             return_code=0,
         ),
     )
-    def test_is_cluster_ready_false(self):
-        ibm_cloud_api_manager = IBMCloudAPIManager()
+    ibm_cloud_api_manager = IBMCloudAPIManager()
 
-        self.assertFalse(ibm_cloud_api_manager.get_cluster_status("cluster").is_ready())
-
-    @patch.object(
-        IBMCloudAPIManager,
-        "execute_ibmcloud_command",
-        lambda self, args, capture_output=False, check=True, print_captured_output=False: ProcessResult(
-            command=[],
-            stderr=[],
-            stdout=[(pathlib.Path(__file__).parent / "dependencies/ibmcloud_oc_cluster_status_2.json").read_text()],
-            return_code=0,
-        ),
-    )
-    def test_is_cluster_ready_true(self):
-        ibm_cloud_api_manager = IBMCloudAPIManager()
-
-        self.assertTrue(ibm_cloud_api_manager.get_cluster_status("cluster").is_ready())
-
-
-if __name__ == "__main__":
-    unittest.main()
+    assert ibm_cloud_api_manager.get_cluster_status("cluster").is_ready() is expected_ready

@@ -28,7 +28,6 @@ dependencies = [
 	"kubernetes >= 12",
 	"pydantic",
 	"pypi_simple",
-	"pytest",
 	"pyyaml",
 	"q",
 	"requests",
@@ -53,6 +52,8 @@ repository = "https://github.com/IBM/cloud-pak-operations-cli"
 
 [dependency-groups]
 dev = [
+	"dulwich",
+    "pytest",
     "ruff",
 ]
 
