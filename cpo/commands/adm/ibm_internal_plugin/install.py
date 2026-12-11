@@ -1,4 +1,4 @@
-#  Copyright 2022, 2024 IBM Corporation
+#  Copyright 2022, 2026 IBM Corporation
 #
 #  Licensed under the Apache License, Version 2.0 (the "License");
 #  you may not use this file except in compliance with the License.
@@ -14,6 +14,8 @@
 
 import importlib.metadata
 import logging
+
+from typing import Any
 
 import click
 import semver
@@ -48,7 +50,6 @@ logger = logging.getLogger(__name__)
     default="https://na.artifactory.swg-devops.com/artifactory/api/pypi/hyc-cloud-pak-operations-cli-team-pypi-local/"
     "simple",
 )
-@click.option("--user", help="Install to user site-packages directory", is_flag=True)
 @click.option("--version", callback=get_semver_version, help="Plug-in version")
 @click.argument("distribution-package-names", nargs=-1)
 def install(
@@ -56,13 +57,12 @@ def install(
     artifactory_password: str,
     distribution_package_names: list[str],
     repository_url: str,
-    user: bool,
     version: semver.Version | None,
 ):
     """Install IBM-internal CLI plug-ins"""
 
     for distribution_package_name in distribution_package_names:
-        kwargs = {"user": user, "version": version}
+        kwargs: dict[str, Any] = {"version": version}
 
         if version is not None:
             if (

@@ -1,4 +1,4 @@
-#  Copyright 2023, 2024 IBM Corporation
+#  Copyright 2023, 2026 IBM Corporation
 #
 #  Licensed under the Apache License, Version 2.0 (the "License");
 #  you may not use this file except in compliance with the License.
@@ -47,12 +47,10 @@ logger = logging.getLogger(__name__)
     default="https://na.artifactory.swg-devops.com/artifactory/api/pypi/hyc-cloud-pak-operations-cli-team-pypi-local/"
     "simple",
 )
-@click.option("--user", help="Install to user site-packages directory", is_flag=True)
 def upgrade_plugins(
     artifactory_username: str,
     artifactory_password: str,
     repository_url: str,
-    user: bool,
 ):
     """Upgrade IBM-internal CLI plug-ins"""
 
@@ -73,7 +71,7 @@ def upgrade_plugins(
                 )
 
                 IBMInternalPluginInstaller(artifactory_username, artifactory_password, repository_url).install(
-                    distribution_package_name, user=user, upgrade=True
+                    distribution_package_name, upgrade=True
                 )
         except importlib.metadata.PackageNotFoundError:
             pass

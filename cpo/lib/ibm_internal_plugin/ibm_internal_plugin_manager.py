@@ -14,6 +14,7 @@
 
 import pathlib
 import shutil
+import sys
 import urllib.parse
 
 import semver
@@ -81,35 +82,26 @@ class IBMInternalPluginInstaller:
     def install(self, distribution_package_name: str, **kwargs):
         """Install IBM-internal CLI plug-in"""
 
-        program = shutil.which("uv")
-        args = ["pip"] if program is not None else []
+        if (uv_path := shutil.which("uv")) is None:
+            raise CloudPakOperationsCLIException("uv executable not found in PATH")
 
-        if program is None:
-            program = shutil.which("pip")
-
-        if program is None:
-            program = shutil.which("pip3")
-
-        if program is None:
-            raise CloudPakOperationsCLIException("uv/pip(3) executable not found")
-
-        args += [
+        args = [
+            "pip",
             "install",
-            "--extra-index-url",
+            "--default-index",
             "https://pypi.org/simple",
-            "--index-url",
+            "--index",
             f"{self._scheme}://{urllib.parse.quote(self._artifactory_username)}:"
             f"{urllib.parse.quote(self._artifactory_password)}@{self._repository_url}",
+            "--python",
+            sys.executable,
         ]
 
         if ((upgrade := kwargs.get("upgrade")) is not None) and upgrade:
             args.append("--upgrade")
 
-        if ((user := kwargs.get("user")) is not None) and user:
-            args.append("--user")
-
         version = kwargs.get("version")
 
         args.append(distribution_package_name if version is None else f"{distribution_package_name}=={version}")
 
-        cpo.utils.process.execute_command(pathlib.Path(program), args)
+        cpo.utils.process.execute_command(pathlib.Path(uv_path), args)
