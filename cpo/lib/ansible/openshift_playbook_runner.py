@@ -81,7 +81,7 @@ class OpenShiftPlaybookRunner(PlaybookRunner):
         try:
             event = cpo.lib.jmespath.get_jmespath_string("event", event_data)
 
-            if (event == "runner_on_failed") and self._check_if_unauthorized(event_data):
+            if (event in ("runner_on_failed", "runner_item_on_failed")) and self._check_if_unauthorized(event_data):
                 self._token_expired = True
         except cpo.lib.jmespath.JmespathPathExpressionNotFoundException:
             pass

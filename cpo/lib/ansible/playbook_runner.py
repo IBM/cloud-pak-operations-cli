@@ -83,12 +83,23 @@ class PlaybookRunner(ABC):
         """
 
         if "event" in event_data:
-            if event_data["event"] == "runner_on_failed":
+            if event_data["event"] in ("runner_on_failed", "runner_item_on_failed"):
+                # For looped tasks, the failure is reported by 'runner_item_on_failed' events (one per failed item), not
+                # by 'runner_on_failed'.
                 if ("stdout" in event_data) and (event_data["stdout"] != ""):
-                    self._error_event_data = event_data
+                    log_as_error = self._raise_exception_if_runner_on_failed()
 
-                    if self._raise_exception_if_runner_on_failed():
+                    if self._error_event_data is None:
+                        self._error_event_data = event_data
+                    elif event_data["event"] == "runner_item_on_failed":
+                        # only report the first failed item as an error to
+                        # avoid flooding the console
+                        log_as_error = False
+
+                    if log_as_error:
                         logger.error(event_data["stdout"].removeprefix("\r\n"))
+                    else:
+                        logger.debug(event_data["stdout"].removeprefix("\r\n"))
             elif event_data["event"] == "runner_on_ok":
                 self._runner_on_ok_event_handler(event_data)
 
