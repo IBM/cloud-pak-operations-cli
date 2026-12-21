@@ -68,9 +68,13 @@ def install(
 ):
     """Install IBM-internal CLI plug-ins"""
 
-    for distribution_package_name in distribution_package_names:
-        kwargs: dict[str, Any] = {"store_credentials": store_credentials, "version": version}
+    if version is not None and len(distribution_package_names) > 1:
+        raise click.UsageError("--version can only be used with a single plug-in")
 
+    kwargs: dict[str, Any] = {"store_credentials": store_credentials, "version": version}
+    package_names_to_install: list[str] = []
+
+    for distribution_package_name in distribution_package_names:
         if version is not None:
             if (
                 local_distribution_package_version := _get_distribution_package_version(distribution_package_name)
@@ -93,9 +97,11 @@ def install(
 
                 kwargs["upgrade"] = True
 
-        IBMInternalPluginInstaller(artifactory_username, artifactory_password, repository_url).install(
-            distribution_package_name, **kwargs
-        )
+        package_names_to_install.append(distribution_package_name)
+
+    IBMInternalPluginInstaller(artifactory_username, artifactory_password, repository_url).install(
+        package_names_to_install, **kwargs
+    )
 
 
 def _get_distribution_package_version(distribution_package_name: str) -> semver.Version | None:

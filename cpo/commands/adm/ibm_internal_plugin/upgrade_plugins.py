@@ -65,6 +65,8 @@ def upgrade_plugins(
         artifactory_username, artifactory_password, repository_url
     )
 
+    package_names_to_upgrade: list[str] = []
+
     for package in ibm_internal_plugin_installer.get_packages():
         try:
             distribution_package_name = package[0]
@@ -77,8 +79,8 @@ def upgrade_plugins(
                     f"{latest_package_version}"
                 )
 
-                IBMInternalPluginInstaller(artifactory_username, artifactory_password, repository_url).install(
-                    distribution_package_name, store_credentials=store_credentials, upgrade=True
-                )
+                package_names_to_upgrade.append(distribution_package_name)
         except importlib.metadata.PackageNotFoundError:
             pass
+
+    ibm_internal_plugin_installer.install(package_names_to_upgrade, store_credentials=store_credentials, upgrade=True)

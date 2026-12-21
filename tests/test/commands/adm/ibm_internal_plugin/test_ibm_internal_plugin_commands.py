@@ -47,7 +47,41 @@ def test_install_command(monkeypatch: pytest.MonkeyPatch):
 
     assert result.exit_code == 0
 
-    install_mock.assert_called_once_with("plugin-1", store_credentials=False, version=None)
+    install_mock.assert_called_once_with(["plugin-1"], store_credentials=False, version=None)
+
+
+def test_install_command_version_with_multiple_plugins(monkeypatch: pytest.MonkeyPatch):
+    """Tests that 'cpo adm ibm-internal-plugin install' rejects --version in combination with several plug-ins"""
+
+    install_mock = MagicMock()
+
+    monkeypatch.setattr(
+        "cpo.commands.adm.ibm_internal_plugin.install.IBMInternalPluginInstaller.install",
+        install_mock,
+    )
+
+    runner = click.testing.CliRunner()
+    result = runner.invoke(
+        cli,
+        [
+            "adm",
+            "ibm-internal-plugin",
+            "install",
+            "--artifactory-username",
+            "user@ibm.com",
+            "--artifactory-password",
+            "secret",
+            "--version",
+            "1.0.0",
+            "plugin-1",
+            "plugin-2",
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert "--version can only be used with a single plug-in" in result.output
+
+    install_mock.assert_not_called()
 
 
 def test_upgrade_plugins_command(monkeypatch: pytest.MonkeyPatch):
@@ -87,4 +121,4 @@ def test_upgrade_plugins_command(monkeypatch: pytest.MonkeyPatch):
 
     assert result.exit_code == 0
 
-    install_mock.assert_called_once_with("plugin-1", store_credentials=False, upgrade=True)
+    install_mock.assert_called_once_with(["plugin-1"], store_credentials=False, upgrade=True)
