@@ -13,8 +13,10 @@
 #  limitations under the License.
 
 import logging
+import os
 import pathlib
 import re as regex
+import sys
 
 from abc import ABC
 from typing import Any, cast
@@ -152,12 +154,19 @@ class PlaybookRunner(ABC):
         base_library_path = configuration_manager.get_root_package_path() / "lib" / "ansible" / "modules"
         ansible_library = ":".join(str(p) for p in [base_library_path] + self._ansible_library_paths)
 
+        # Ansible Runner locates ansible-playbook using PATH. If the CLI is installed as an isolated tool (e.g., using
+        # uv or pipx), the directory containing ansible-playbook is not on PATH, therefore prepend the directory
+        # containing the running Python interpreter.
+        python_bin_directory_path = str(pathlib.Path(sys.executable).parent)
+        path = os.pathsep.join([python_bin_directory_path, os.environ.get("PATH", "")])
+
         runner = ansible_runner.run(
             artifact_dir=configuration_manager.get_cli_data_directory_path() / "artifacts",
             envvars={
                 "ANSIBLE_INVENTORY_UNPARSED_WARNING": False,
                 "ANSIBLE_LIBRARY": ansible_library,
                 "ANSIBLE_LOCALHOST_WARNING": False,
+                "PATH": path,
             },
             extravars=self._sanitize_extra_vars(self._get_extra_vars()),
             event_handler=self._event_handler,
