@@ -47,7 +47,7 @@ def test_install_command(monkeypatch: pytest.MonkeyPatch):
 
     assert result.exit_code == 0
 
-    install_mock.assert_called_once_with("plugin-1", version=None)
+    install_mock.assert_called_once_with("plugin-1", store_credentials=False, version=None)
 
 
 def test_upgrade_plugins_command(monkeypatch: pytest.MonkeyPatch):
@@ -87,4 +87,4 @@ def test_upgrade_plugins_command(monkeypatch: pytest.MonkeyPatch):
 
     assert result.exit_code == 0
 
-    install_mock.assert_called_once_with("plugin-1", upgrade=True)
+    install_mock.assert_called_once_with("plugin-1", store_credentials=False, upgrade=True)

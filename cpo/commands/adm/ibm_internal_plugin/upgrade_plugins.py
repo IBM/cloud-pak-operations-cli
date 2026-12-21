@@ -47,10 +47,17 @@ logger = logging.getLogger(__name__)
     default="https://na.artifactory.swg-devops.com/artifactory/api/pypi/hyc-cloud-pak-operations-cli-team-pypi-local/"
     "simple",
 )
+@click.option(
+    "--store-credentials",
+    help="Store Artifactory credentials in the uv credential store (required by 'uv tool upgrade' to upgrade the CLI "
+    "when plug-ins are installed)",
+    is_flag=True,
+)
 def upgrade_plugins(
     artifactory_username: str,
     artifactory_password: str,
     repository_url: str,
+    store_credentials: bool,
 ):
     """Upgrade IBM-internal CLI plug-ins"""
 
@@ -71,7 +78,7 @@ def upgrade_plugins(
                 )
 
                 IBMInternalPluginInstaller(artifactory_username, artifactory_password, repository_url).install(
-                    distribution_package_name, upgrade=True
+                    distribution_package_name, store_credentials=store_credentials, upgrade=True
                 )
         except importlib.metadata.PackageNotFoundError:
             pass

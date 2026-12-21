@@ -15,14 +15,19 @@
 import pathlib
 import shutil
 import sys
+import tomllib
 import urllib.parse
 
+from typing import Any
+
+import click
 import semver
 
 from pypi_simple import PyPISimple
 
 import cpo.utils.process
 
+from cpo import distribution_package_name as cli_distribution_package_name
 from cpo.utils.error import CloudPakOperationsCLIException
 
 
@@ -85,6 +90,11 @@ class IBMInternalPluginInstaller:
         if (uv_path := shutil.which("uv")) is None:
             raise CloudPakOperationsCLIException("uv executable not found in PATH")
 
+        if (receipt := self._get_uv_tool_receipt()) is not None:
+            self._install_into_uv_tool(pathlib.Path(uv_path), receipt, distribution_package_name, **kwargs)
+
+            return
+
         args = [
             "pip",
             "install",
@@ -105,3 +115,102 @@ class IBMInternalPluginInstaller:
         args.append(distribution_package_name if version is None else f"{distribution_package_name}=={version}")
 
         cpo.utils.process.execute_command(pathlib.Path(uv_path), args)
+
+    def _get_uv_tool_receipt(self) -> dict[str, Any] | None:
+        """Returns the content of uv-receipt.toml if the CLI has been installed
+        using 'uv tool install'"""
+
+        receipt_path = pathlib.Path(sys.prefix) / "uv-receipt.toml"
+
+        if not receipt_path.is_file():
+            return None
+
+        with receipt_path.open("rb") as file:
+            return tomllib.load(file)
+
+    def _install_into_uv_tool(
+        self, uv_path: pathlib.Path, receipt: dict[str, Any], plugin_distribution_package_name: str, **kwargs
+    ):
+        """Installs a CLI plug-in in a way that is recorded in the uv tool receipt
+
+        Packages installed using "uv pip install" into a tool environment are not part of the tool's requirements and
+        are therefore removed by "uv tool upgrade". Plug-ins are thus added to the tool's "--with" requirements.
+        """
+
+        main_requirement: str | None = None
+        with_requirements: list[str] = []
+
+        for requirement in receipt.get("tool", {}).get("requirements", []):
+            requirement_string = self._to_requirement_string(requirement)
+
+            if self._normalize_name(requirement["name"]) == self._normalize_name(cli_distribution_package_name):
+                main_requirement = requirement_string
+            elif self._normalize_name(requirement["name"]) != self._normalize_name(plugin_distribution_package_name):
+                with_requirements.append(requirement_string)
+
+        if main_requirement is None:
+            raise CloudPakOperationsCLIException(
+                f"Requirement for '{cli_distribution_package_name}' not found in uv tool receipt"
+            )
+
+        version = kwargs.get("version")
+
+        with_requirements.append(
+            plugin_distribution_package_name if version is None else f"{plugin_distribution_package_name}=={version}"
+        )
+
+        repository_url = f"{self._scheme}://{self._repository_url}"
+
+        if kwargs.get("store_credentials"):
+            click.echo(f"Storing credentials for '{repository_url}' in the uv credential store")
+
+            # store credentials so that "uv tool upgrade" can access the index
+            cpo.utils.process.execute_command(
+                uv_path,
+                [
+                    "auth",
+                    "login",
+                    repository_url,
+                    "--username",
+                    self._artifactory_username,
+                    "--password",
+                    self._artifactory_password,
+                ],
+            )
+        else:
+            click.echo(
+                f"Warning: credentials for '{repository_url}' are not stored, 'uv tool upgrade' will fail to access "
+                f"the repository unless credentials are provided (use the --store-credentials option or run 'uv auth "
+                f"login {repository_url} --username {self._artifactory_username}')",
+                err=True,
+            )
+
+        args = [
+            "tool",
+            "install",
+            "--default-index",
+            "https://pypi.org/simple",
+            "--index",
+            f"{self._scheme}://{urllib.parse.quote(self._artifactory_username)}:"
+            f"{urllib.parse.quote(self._artifactory_password)}@{self._repository_url}",
+        ]
+
+        for with_requirement in with_requirements:
+            args.extend(["--with", with_requirement])
+
+        if kwargs.get("upgrade"):
+            args.extend(["--upgrade-package", plugin_distribution_package_name])
+
+        args.append(main_requirement)
+
+        cpo.utils.process.execute_command(uv_path, args)
+
+    @staticmethod
+    def _normalize_name(name: str) -> str:
+        return name.lower().replace("_", "-").replace(".", "-")
+
+    @staticmethod
+    def _to_requirement_string(requirement: dict[str, Any]) -> str:
+        extras = f"[{','.join(requirement['extras'])}]" if requirement.get("extras") else ""
+
+        return f"{requirement['name']}{extras}{requirement.get('specifier', '')}"

@@ -50,6 +50,12 @@ logger = logging.getLogger(__name__)
     default="https://na.artifactory.swg-devops.com/artifactory/api/pypi/hyc-cloud-pak-operations-cli-team-pypi-local/"
     "simple",
 )
+@click.option(
+    "--store-credentials",
+    help="Store Artifactory credentials in the uv credential store (required by 'uv tool upgrade' to upgrade the CLI "
+    "when plug-ins are installed)",
+    is_flag=True,
+)
 @click.option("--version", callback=get_semver_version, help="Plug-in version")
 @click.argument("distribution-package-names", nargs=-1)
 def install(
@@ -57,12 +63,13 @@ def install(
     artifactory_password: str,
     distribution_package_names: list[str],
     repository_url: str,
+    store_credentials: bool,
     version: semver.Version | None,
 ):
     """Install IBM-internal CLI plug-ins"""
 
     for distribution_package_name in distribution_package_names:
-        kwargs: dict[str, Any] = {"version": version}
+        kwargs: dict[str, Any] = {"store_credentials": store_credentials, "version": version}
 
         if version is not None:
             if (

@@ -67,3 +67,88 @@ def test_install_uv_not_found(monkeypatch: pytest.MonkeyPatch):
 
     with pytest.raises(CloudPakOperationsCLIException, match="uv executable not found in PATH"):
         installer.install("my-plugin")
+
+
+def test_install_uv_tool(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path):
+    """Tests that IBMInternalPluginInstaller.install records plug-ins in the uv tool receipt"""
+
+    (tmp_path / "uv-receipt.toml").write_text(
+        '[tool]\nrequirements = [{ name = "cloud-pak-operations-cli" }, { name = "other-plugin" }]\n'
+    )
+
+    monkeypatch.setattr("cpo.lib.ibm_internal_plugin.ibm_internal_plugin_manager.sys.prefix", str(tmp_path))
+    monkeypatch.setattr(
+        "cpo.lib.ibm_internal_plugin.ibm_internal_plugin_manager.shutil.which",
+        lambda cmd: "/usr/local/bin/uv" if cmd == "uv" else None,
+    )
+
+    monkeypatch.setattr(
+        "cpo.lib.ibm_internal_plugin.ibm_internal_plugin_manager.cli_distribution_package_name",
+        "cloud-pak-operations-cli",
+    )
+
+    execute_command_mock = MagicMock()
+
+    monkeypatch.setattr("cpo.utils.process.execute_command", execute_command_mock)
+
+    installer = IBMInternalPluginInstaller("user@ibm.com", "secret", "https://artifactory.example.com/simple")
+    installer.install("my-plugin", version="1.0.0", upgrade=True, store_credentials=True)
+
+    assert execute_command_mock.call_args_list[0].args == (
+        pathlib.Path("/usr/local/bin/uv"),
+        [
+            "auth",
+            "login",
+            "https://artifactory.example.com/simple",
+            "--username",
+            "user@ibm.com",
+            "--password",
+            "secret",
+        ],
+    )
+
+    assert execute_command_mock.call_args_list[1].args == (
+        pathlib.Path("/usr/local/bin/uv"),
+        [
+            "tool",
+            "install",
+            "--default-index",
+            "https://pypi.org/simple",
+            "--index",
+            "https://user%40ibm.com:secret@artifactory.example.com/simple",
+            "--with",
+            "other-plugin",
+            "--with",
+            "my-plugin==1.0.0",
+            "--upgrade-package",
+            "my-plugin",
+            "cloud-pak-operations-cli",
+        ],
+    )
+
+
+def test_install_uv_tool_without_storing_credentials(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path):
+    """Tests that IBMInternalPluginInstaller.install does not run 'uv auth login' unless requested"""
+
+    (tmp_path / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "cloud-pak-operations-cli" }]\n')
+
+    monkeypatch.setattr("cpo.lib.ibm_internal_plugin.ibm_internal_plugin_manager.sys.prefix", str(tmp_path))
+    monkeypatch.setattr(
+        "cpo.lib.ibm_internal_plugin.ibm_internal_plugin_manager.shutil.which",
+        lambda cmd: "/usr/local/bin/uv" if cmd == "uv" else None,
+    )
+
+    monkeypatch.setattr(
+        "cpo.lib.ibm_internal_plugin.ibm_internal_plugin_manager.cli_distribution_package_name",
+        "cloud-pak-operations-cli",
+    )
+
+    execute_command_mock = MagicMock()
+
+    monkeypatch.setattr("cpo.utils.process.execute_command", execute_command_mock)
+
+    IBMInternalPluginInstaller("user@ibm.com", "secret", "https://artifactory.example.com/simple").install("my-plugin")
+
+    execute_command_mock.assert_called_once()
+
+    assert execute_command_mock.call_args.args[1][:2] == ["tool", "install"]
